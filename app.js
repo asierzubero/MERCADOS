@@ -109,7 +109,7 @@
 
   const ejeY = (extra = {}) => ({
     grid: { color: "#eef0f3" }, border: { display: false },
-    ticks: { callback: (v) => n0(v) }, ...extra,
+    ticks: { callback: (v) => (Number.isInteger(v) ? n0(v) : n1(v)) }, ...extra,
   });
   const ejeX = (extra = {}) => ({ grid: { display: false }, border: { color: "#d5d9e0" }, ...extra });
   const tooltipEuros = (prefijo = "") => ({
@@ -321,14 +321,14 @@
     : n === 25 ? [0, 1, 2, "2b", ...Array.from({ length: 21 }, (_, i) => i + 3)]
       : Array.from({ length: n }, (_, i) => i)).map(String);
 
-  // Fila «Día»: días del mes en curso (el último mes con datos). Solo cambia el gráfico horario.
+  // Fila «Día»: días del año y mes seleccionados. Solo cambia el gráfico horario.
   function pintarDias() {
     const fila = document.getElementById("fila-dia");
-    fila.hidden = estado.pestana !== "omie";
-    const dias = Object.keys(window.OMIE_HORAS);
-    if (!dias.length) { fila.hidden = true; return; }
-    const [a, m] = dias[0].split("-");
-    document.getElementById("etiqueta-dia").textContent = `Día (${MESES[Number(m) - 1]} ${a})`;
+    const prefijo = `${estado.anio}-${estado.mes}-`;
+    const dias = estado.mes === "todos" ? [] : Object.keys(window.OMIE_HORAS).filter((k) => k.startsWith(prefijo));
+    fila.hidden = estado.pestana !== "omie" || !dias.length;
+    if (fila.hidden) return;
+    document.getElementById("etiqueta-dia").textContent = `Día (${MESES[Number(estado.mes) - 1]} ${estado.anio})`;
     const caja = document.getElementById("filtro-dia");
     caja.classList.add("dias");
     const opciones = [null, ...dias];
