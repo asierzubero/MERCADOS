@@ -354,9 +354,11 @@
     pintarHorario();
   }
 
-  document.getElementById("dia-omie").addEventListener("change", (e) => {
-    if (e.target.value) elegirDia(e.target.value);
-  });
+  for (const evento of ["change", "input"]) {
+    document.getElementById("dia-omie").addEventListener(evento, (e) => {
+      if (e.target.value && e.target.value !== estado.dia) elegirDia(e.target.value);
+    });
+  }
   document.getElementById("quitar-dia").addEventListener("click", () => {
     estado.dia = null;
     pintarHorario();

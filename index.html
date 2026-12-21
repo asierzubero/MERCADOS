@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Informe mercados energéticos</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <header class="cabecera">
@@ -90,8 +90,18 @@
 
   <script src="vendor/chart.umd.js"></script>
   <script src="vendor/chartjs-plugin-datalabels.min.js"></script>
-  <script src="data/datos.js"></script>
-  <script src="data/omie_horas.js"></script>
-  <script src="app.js"></script>
+  <script>
+    // Carga datos y código sin caché: GitHub Pages guarda los ficheros 10 minutos y, si el
+    // navegador mezcla versiones viejas y nuevas, algunos controles dejan de responder.
+    (function () {
+      var v = Date.now();
+      ["data/datos.js", "data/omie_horas.js", "app.js"].forEach(function (src) {
+        var s = document.createElement("script");
+        s.src = src + "?v=" + v;
+        s.async = false; // respeta el orden
+        document.body.appendChild(s);
+      });
+    })();
+  </script>
 </body>
 </html>
