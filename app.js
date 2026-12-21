@@ -159,7 +159,7 @@
     return idx;
   }
 
-  function areaDiaria(id, serie, color, relleno) {
+  function areaDiaria(id, serie, color, relleno, diaMarcado) {
     const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
     const dias = Object.keys(D[serie].diario).filter((k) => k.startsWith(prefijo));
     const valores = dias.map((k) => D[serie].diario[k]);
@@ -176,7 +176,9 @@
         labels: etiquetas,
         datasets: [{
           label: "Media diaria", data: valores, borderColor: color, backgroundColor: relleno,
-          fill: "start", borderWidth: 2, tension: 0.15, pointRadius: 0, pointHoverRadius: 5,
+          fill: "start", borderWidth: 2, tension: 0.15, pointHoverRadius: 5,
+          pointRadius: dias.map((d) => (d === diaMarcado ? 6 : 0)),
+          pointBackgroundColor: "#ffffff", pointBorderWidth: 2,
           pointHitRadius: 12,
         }],
       },
@@ -321,12 +323,14 @@
     : n === 25 ? [0, 1, 2, "2b", ...Array.from({ length: 21 }, (_, i) => i + 3)]
       : Array.from({ length: n }, (_, i) => i)).map(String);
 
-  // Fila «Día»: días del año y mes seleccionados. Solo cambia el gráfico horario.
+  // Fila «Día»: días del año y mes seleccionados. En OMIE cambia el gráfico horario;
+  // en TTF (solo hay un precio por día) marca el día en el gráfico diario y muestra su precio.
   function pintarDias() {
     const fila = document.getElementById("fila-dia");
     const prefijo = `${estado.anio}-${estado.mes}-`;
-    const dias = estado.mes === "todos" ? [] : Object.keys(window.OMIE_HORAS).filter((k) => k.startsWith(prefijo));
-    fila.hidden = estado.pestana !== "omie" || !dias.length;
+    const fuente = estado.pestana === "omie" ? window.OMIE_HORAS : D.ttf.diario;
+    const dias = estado.mes === "todos" ? [] : Object.keys(fuente).filter((k) => k.startsWith(prefijo));
+    fila.hidden = !dias.length;
     if (fila.hidden) return;
     document.getElementById("etiqueta-dia").textContent = `Día (${MESES[Number(estado.mes) - 1]} ${estado.anio})`;
     const caja = document.getElementById("filtro-dia");
@@ -335,12 +339,12 @@
     caja.replaceChildren(...opciones.map((d) => {
       const b = document.createElement("button");
       b.textContent = d ? String(Number(d.slice(8))) : "Media";
-      b.title = d ? fechaLarga(d) : "Media por hora del periodo filtrado";
+      b.title = d ? fechaLarga(d) : "Media del periodo filtrado";
       b.setAttribute("aria-pressed", String(d === estado.dia));
       b.addEventListener("click", () => {
         estado.dia = d === estado.dia ? null : d;
         pintarDias();
-        pintarHorario();
+        if (estado.pestana === "omie") pintarHorario(); else pintarTtf();
       });
       return b;
     }));
@@ -377,16 +381,22 @@
       titulo: "TTF", resaltar: mesIndice(), onClick: (i) => elegirMes(String(i + 1).padStart(2, "0")),
     });
     document.getElementById("t-ttf-diario").textContent = textoPeriodo();
-    areaDiaria("g-ttf-diario", "ttf", AZUL, "rgba(47,128,237,.18)");
+    areaDiaria("g-ttf-diario", "ttf", AZUL, "rgba(47,128,237,.18)", estado.dia);
 
     const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
     const diasTtf = Object.entries(D.ttf.diario).filter(([k]) => k.startsWith(prefijo));
     const maxTtf = diasTtf.reduce((m, e) => (e[1] > m[1] ? e : m), diasTtf[0]);
     const ultTtf = ultimoDiaPeriodo("ttf");
+    const mediaTtf = mediaPeriodo("ttf");
+    const diaTtf = estado.dia && D.ttf.diario[estado.dia] != null ? estado.dia : null;
+    const dif = diaTtf ? D.ttf.diario[diaTtf] - mediaTtf : 0;
     kpis("kpis-ttf", [
-      [`TTF media ${textoPeriodo()}`, mediaPeriodo("ttf")],
+      [`TTF media ${textoPeriodo()}`, mediaTtf],
       [`Máximo diario ${textoPeriodo()}`, maxTtf[1], fechaLarga(maxTtf[0])],
-      [`Último día (${fechaLarga(ultTtf)})`, D.ttf.diario[ultTtf]],
+      diaTtf
+        ? [`TTF ${fechaLarga(diaTtf)}`, D.ttf.diario[diaTtf],
+          `${dif >= 0 ? "+" : "−"}${n1(Math.abs(dif))} €/MWh respecto a la media del mes`]
+        : [`Último día (${fechaLarga(ultTtf)})`, D.ttf.diario[ultTtf]],
     ]);
   }
 
@@ -404,6 +414,7 @@
   document.querySelectorAll(".pestanas button").forEach((b) =>
     b.addEventListener("click", () => {
       estado.pestana = b.dataset.pestana;
+      estado.dia = null;
       history.replaceState(null, "", `#${estado.pestana}`);
       actualizar();
     }));
