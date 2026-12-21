@@ -218,6 +218,15 @@
 
   const textoPeriodo = () => (estado.mes === "todos" ? estado.anio : `${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`);
   const mesesDelAnio = (serie) => MESES.map((_, i) => D[serie].mensual[`${estado.anio}-${String(i + 1).padStart(2, "0")}`] ?? null);
+  // Media del periodo filtrado: anual si "Todo el año", mensual si hay un mes elegido.
+  const mediaPeriodo = (serie) => (estado.mes === "todos"
+    ? D[serie].anual[estado.anio]
+    : D[serie].mensual[`${estado.anio}-${estado.mes}`]) ?? null;
+  const ultimoDiaPeriodo = (serie) => {
+    const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
+    const dias = Object.keys(D[serie].diario).filter((k) => k.startsWith(prefijo));
+    return dias[dias.length - 1];
+  };
   const mesIndice = () => (estado.mes === "todos" ? undefined : Number(estado.mes) - 1);
 
   // ---------- OMIE ----------
@@ -301,16 +310,13 @@
     graficos["g-omie-horario"].options.plugins.datalabels.formatter = (v) => n0(v);
     graficos["g-omie-horario"].update();
 
-    const claveMes = `${estado.anio}-${estado.mes}`;
-    const ult = D.ultima_fecha.omie;
+    const om = mediaPeriodo("omie"), ss = mediaPeriodo("ssaa");
+    const ultOmie = ultimoDiaPeriodo("omie");
     kpis("kpis-omie", [
-      [`OMIE media ${estado.anio}`, D.omie.anual[estado.anio]],
-      [`SSAA media ${estado.anio}`, D.ssaa.anual[estado.anio] ?? null, D.ssaa.anual[estado.anio] == null ? "Sin datos de SSAA ese año" : null],
-      [`OMIE + SSAA ${estado.anio}`, D.omie.anual[estado.anio] + (D.ssaa.anual[estado.anio] ?? 0)],
-      estado.mes === "todos"
-        ? [`Último día (${fechaLarga(ult)})`, D.omie.diario[ult]]
-        : [`OMIE ${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`, D.omie.mensual[claveMes],
-          D.ssaa.mensual[claveMes] != null ? `+ SSAA ${n1(D.ssaa.mensual[claveMes])} €/MWh` : null],
+      [`OMIE media ${textoPeriodo()}`, om],
+      [`SSAA media ${textoPeriodo()}`, ss, ss == null ? "Sin datos de SSAA en este periodo" : null],
+      [`OMIE + SSAA ${textoPeriodo()}`, om == null ? null : om + (ss ?? 0)],
+      ultOmie ? [`Último día (${fechaLarga(ultOmie)})`, D.omie.diario[ultOmie]] : ["Último día", null],
     ]);
   }
 
@@ -327,13 +333,14 @@
     document.getElementById("t-ttf-diario").textContent = textoPeriodo();
     areaDiaria("g-ttf-diario", "ttf", AZUL, "rgba(47,128,237,.18)");
 
-    const ult = D.ultima_fecha.ttf;
+    const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
+    const diasTtf = Object.entries(D.ttf.diario).filter(([k]) => k.startsWith(prefijo));
+    const maxTtf = diasTtf.reduce((m, e) => (e[1] > m[1] ? e : m), diasTtf[0]);
+    const ultTtf = ultimoDiaPeriodo("ttf");
     kpis("kpis-ttf", [
-      [`TTF media ${estado.anio}`, D.ttf.anual[estado.anio]],
-      estado.mes === "todos"
-        ? [`TTF último mes con datos`, D.ttf.mensual[`${estado.anio}-${ultimoMes("ttf", estado.anio)}`]]
-        : [`TTF ${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`, D.ttf.mensual[`${estado.anio}-${estado.mes}`]],
-      [`Último día (${fechaLarga(ult)})`, D.ttf.diario[ult]],
+      [`TTF media ${textoPeriodo()}`, mediaPeriodo("ttf")],
+      [`Máximo diario ${textoPeriodo()}`, maxTtf[1], fechaLarga(maxTtf[0])],
+      [`Último día (${fechaLarga(ultTtf)})`, D.ttf.diario[ultTtf]],
     ]);
   }
 
