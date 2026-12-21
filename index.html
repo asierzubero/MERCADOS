@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Informe mercados energéticos</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div>
+      <h1>Informe mercados energéticos</h1>
+      <p class="sub" id="actualizado"></p>
+    </div>
+    <nav class="pestanas" role="tablist">
+      <button role="tab" data-pestana="omie" aria-selected="true">Electricidad · OMIE</button>
+      <button role="tab" data-pestana="ttf" aria-selected="false">Gas · TTF</button>
+    </nav>
+  </header>
+
+  <section class="filtros" aria-label="Filtros">
+    <div class="filtro">
+      <span class="etiqueta">Año</span>
+      <div class="chips" id="filtro-anio"></div>
+    </div>
+    <div class="filtro">
+      <span class="etiqueta">Mes</span>
+      <div class="chips" id="filtro-mes"></div>
+    </div>
+  </section>
+
+  <main>
+    <section class="panel-grupo" id="pestana-omie">
+      <div class="kpis" id="kpis-omie"></div>
+      <div class="rejilla">
+        <article class="tarjeta">
+          <h2>OMIE + SSAA €/MWh <small>media anual</small></h2>
+          <div class="leyenda">
+            <span><i class="m omie"></i>OMIE</span>
+            <span><i class="m ssaa"></i>SSAA</span>
+            <span class="gris">Etiqueta superior: OMIE + SSAA</span>
+          </div>
+          <div class="lienzo"><canvas id="g-omie-anual"></canvas></div>
+        </article>
+        <article class="tarjeta">
+          <h2>OMIE diario €/MWh <small id="t-omie-diario"></small></h2>
+          <div class="lienzo"><canvas id="g-omie-diario"></canvas></div>
+        </article>
+        <article class="tarjeta">
+          <h2>OMIE mensual €/MWh <small id="t-omie-mensual"></small></h2>
+          <div class="lienzo"><canvas id="g-omie-mensual"></canvas></div>
+        </article>
+        <article class="tarjeta">
+          <h2>OMIE horario €/MWh <small id="t-omie-horario"></small></h2>
+          <div class="lienzo"><canvas id="g-omie-horario"></canvas></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel-grupo" id="pestana-ttf" hidden>
+      <div class="kpis" id="kpis-ttf"></div>
+      <div class="rejilla">
+        <article class="tarjeta">
+          <h2>TTF DA €/MWh <small>media anual</small></h2>
+          <div class="lienzo"><canvas id="g-ttf-anual"></canvas></div>
+        </article>
+        <article class="tarjeta">
+          <h2>TTF DA mensual €/MWh <small id="t-ttf-mensual"></small></h2>
+          <div class="lienzo"><canvas id="g-ttf-mensual"></canvas></div>
+        </article>
+        <article class="tarjeta ancha">
+          <h2>TTF DA diario €/MWh <small id="t-ttf-diario"></small></h2>
+          <div class="lienzo"><canvas id="g-ttf-diario"></canvas></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    Fuente: Excel «OMIE mercados energeticos.xlsx» (hojas omie, ssaa y ttf). Medias aritméticas de los precios del Excel.
+    Pulsa una barra anual o mensual para filtrar.
+  </footer>
+
+  <script src="vendor/chart.umd.js"></script>
+  <script src="vendor/chartjs-plugin-datalabels.min.js"></script>
+  <script src="data/datos.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

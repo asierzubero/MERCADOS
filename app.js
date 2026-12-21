@@ -1,0 +1,361 @@
+/* Informe mercados energéticos: OMIE (electricidad) y TTF (gas).
+   Los datos vienen de data/datos.js, generado por scripts/actualizar_datos.py. */
+(() => {
+  const D = window.DATOS;
+  Chart.register(ChartDataLabels);
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = "#5c6370";
+  Chart.defaults.plugins.legend.display = false;
+  Chart.defaults.plugins.datalabels.display = false;
+  Chart.defaults.maintainAspectRatio = false;
+  Chart.defaults.animation.duration = 300;
+
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+    "septiembre", "octubre", "noviembre", "diciembre"];
+  const ROJO = "#d94452";
+  const AZUL = "#2f80ed";
+
+  const n1 = (v) => v == null ? "–" : v.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const n0 = (v) => v == null ? "–" : v.toLocaleString("es-ES", { maximumFractionDigits: 0 });
+  const fechaLarga = (iso) => {
+    const [a, m, d] = iso.split("-").map(Number);
+    return `${d} de ${MESES_LARGO[m - 1]} de ${a}`;
+  };
+
+  // Escala verde → amarillo → naranja → rojo según el valor (como en Power BI).
+  const PARADAS = [[166, 227, 161], [233, 221, 143], [232, 160, 122], [217, 68, 82]];
+  function colorValor(v, min, max) {
+    const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0.5;
+    const pos = t * (PARADAS.length - 1);
+    const i = Math.min(PARADAS.length - 2, Math.floor(pos));
+    const f = pos - i;
+    const c = PARADAS[i].map((x, k) => Math.round(x + (PARADAS[i + 1][k] - x) * f));
+    return `rgb(${c.join(",")})`;
+  }
+  const coloresEscala = (vals) => {
+    const v = vals.filter((x) => x != null);
+    const min = Math.min(...v), max = Math.max(...v);
+    return vals.map((x) => (x == null ? "transparent" : colorValor(x, min, max)));
+  };
+
+  // ---------- Estado y filtros ----------
+  const aniosDe = (serie) => Object.keys(D[serie].anual);
+  const estado = { pestana: "omie", anio: null, mes: null }; // mes: "01".."12" o "todos"
+
+  const ultimoMes = (serie, anio) => {
+    const ms = Object.keys(D[serie].mensual).filter((k) => k.startsWith(anio + "-"));
+    return ms.length ? ms[ms.length - 1].slice(5) : "todos";
+  };
+
+  function asegurarFiltros() {
+    const anios = aniosDe(estado.pestana);
+    if (!anios.includes(estado.anio)) {
+      estado.anio = anios[anios.length - 1];
+      estado.mes = ultimoMes(estado.pestana, estado.anio);
+    }
+    if (estado.mes !== "todos" && D[estado.pestana].mensual[`${estado.anio}-${estado.mes}`] == null) {
+      estado.mes = ultimoMes(estado.pestana, estado.anio);
+    }
+  }
+
+  function pintarFiltros() {
+    const cajaA = document.getElementById("filtro-anio");
+    cajaA.replaceChildren(...aniosDe(estado.pestana).slice().reverse().map((a) => {
+      const b = document.createElement("button");
+      b.textContent = a;
+      b.setAttribute("aria-pressed", String(a === estado.anio));
+      b.addEventListener("click", () => elegirAnio(a));
+      return b;
+    }));
+    const cajaM = document.getElementById("filtro-mes");
+    const opciones = ["todos", ...MESES.map((_, i) => String(i + 1).padStart(2, "0"))];
+    cajaM.replaceChildren(...opciones.map((m) => {
+      const b = document.createElement("button");
+      b.textContent = m === "todos" ? "Todo el año" : MESES[Number(m) - 1];
+      b.setAttribute("aria-pressed", String(m === estado.mes));
+      b.disabled = m !== "todos" && D[estado.pestana].mensual[`${estado.anio}-${m}`] == null;
+      b.addEventListener("click", () => elegirMes(m));
+      return b;
+    }));
+  }
+
+  function elegirAnio(a) {
+    if (a === estado.anio) return;
+    estado.anio = a;
+    if (estado.mes !== "todos" && D[estado.pestana].mensual[`${a}-${estado.mes}`] == null) {
+      estado.mes = ultimoMes(estado.pestana, a);
+    }
+    actualizar();
+  }
+  function elegirMes(m) {
+    estado.mes = estado.mes === m && m !== "todos" ? "todos" : m;
+    actualizar();
+  }
+
+  // ---------- Utilidades de gráficos ----------
+  const graficos = {};
+  function grafico(id, config) {
+    if (graficos[id]) {
+      graficos[id].data = config.data;
+      graficos[id].options = config.options;
+      graficos[id].update();
+    } else {
+      graficos[id] = new Chart(document.getElementById(id), config);
+    }
+  }
+
+  const ejeY = (extra = {}) => ({
+    grid: { color: "#eef0f3" }, border: { display: false },
+    ticks: { callback: (v) => n0(v) }, ...extra,
+  });
+  const ejeX = (extra = {}) => ({ grid: { display: false }, border: { color: "#d5d9e0" }, ...extra });
+  const tooltipEuros = (prefijo = "") => ({
+    callbacks: { label: (c) => `${prefijo || c.dataset.label}: ${n1(c.parsed.y)} €/MWh` },
+  });
+
+  function barrasColor(id, etiquetas, valores, { onClick, resaltar, titulo, etiquetaX } = {}) {
+    const colores = coloresEscala(valores);
+    grafico(id, {
+      type: "bar",
+      data: {
+        labels: etiquetas,
+        datasets: [{
+          label: titulo || "Media", data: valores, backgroundColor: colores,
+          borderRadius: 4, borderSkipped: "start", maxBarThickness: 56,
+          borderWidth: etiquetas.map((_, i) => (i === resaltar ? 2 : 0)), borderColor: "#1f2328",
+        }],
+      },
+      options: {
+        layout: { padding: { top: 18 } },
+        scales: { x: ejeX({ title: { display: !!etiquetaX, text: etiquetaX } }), y: ejeY({ beginAtZero: true }) },
+        plugins: {
+          tooltip: tooltipEuros(titulo || "Media"),
+          datalabels: {
+            display: (c) => c.dataset.data[c.dataIndex] != null,
+            anchor: "end", align: "end", offset: 2, color: "#1f2328", font: { size: 11 },
+            formatter: (v) => n1(v),
+          },
+        },
+        onClick: onClick ? (_, els) => els.length && onClick(els[0].index) : undefined,
+        onHover: onClick ? (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } : undefined,
+      },
+    });
+  }
+
+  // Etiqueta sólo extremos locales (y primero/último) para no saturar la línea.
+  function indicesExtremos(v, maxEtiquetas) {
+    const idx = new Set([0, v.length - 1]);
+    if (v.length <= maxEtiquetas) {
+      for (let i = 1; i < v.length - 1; i++) {
+        if ((v[i] > v[i - 1] && v[i] >= v[i + 1]) || (v[i] < v[i - 1] && v[i] <= v[i + 1])) idx.add(i);
+      }
+    } else {
+      idx.add(v.indexOf(Math.max(...v)));
+      idx.add(v.indexOf(Math.min(...v)));
+    }
+    return idx;
+  }
+
+  function areaDiaria(id, serie, color, relleno) {
+    const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
+    const dias = Object.keys(D[serie].diario).filter((k) => k.startsWith(prefijo));
+    const valores = dias.map((k) => D[serie].diario[k]);
+    const etiquetas = dias.map((k) => {
+      const [, m, d] = k.split("-");
+      return `${d} ${MESES[Number(m) - 1]}`;
+    });
+    const marcar = indicesExtremos(valores, 40);
+    const min = Math.min(...valores), max = Math.max(...valores);
+    const margen = Math.max(2, (max - min) * 0.12);
+    grafico(id, {
+      type: "line",
+      data: {
+        labels: etiquetas,
+        datasets: [{
+          label: "Media diaria", data: valores, borderColor: color, backgroundColor: relleno,
+          fill: "start", borderWidth: 2, tension: 0.15, pointRadius: 0, pointHoverRadius: 5,
+          pointHitRadius: 12,
+        }],
+      },
+      options: {
+        layout: { padding: { top: 16, right: 12, left: 6 } },
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: ejeX({ ticks: { maxTicksLimit: 10, autoSkip: true, maxRotation: 0 } }),
+          y: ejeY({ suggestedMin: Math.max(0, min - margen), suggestedMax: max + margen }),
+        },
+        plugins: {
+          tooltip: tooltipEuros("Media diaria"),
+          datalabels: {
+            display: (c) => marcar.has(c.dataIndex),
+            align: (c) => {
+              const i = c.dataIndex, v = valores;
+              if (i === 0) return -45; // arriba a la derecha, lejos del eje
+              if (i === v.length - 1) return v[i] < v[i - 1] ? 135 : -135;
+              return v[i] < v[i - 1] ? "bottom" : "top";
+            },
+            offset: 4, color: "#1f2328", font: { size: 11 }, formatter: (v) => n0(v),
+            clamp: true, clip: false,
+          },
+        },
+      },
+    });
+  }
+
+  function kpis(id, tarjetas) {
+    document.getElementById(id).replaceChildren(...tarjetas.map(([titulo, valor, nota]) => {
+      const div = document.createElement("div");
+      div.className = "kpi";
+      const t = document.createElement("div"); t.className = "k-titulo"; t.textContent = titulo;
+      const v = document.createElement("div"); v.className = "k-valor"; v.textContent = n1(valor) + " ";
+      const u = document.createElement("small"); u.textContent = "€/MWh"; v.append(u);
+      div.append(t, v);
+      if (nota) { const s = document.createElement("div"); s.className = "k-nota"; s.textContent = nota; div.append(s); }
+      return div;
+    }));
+  }
+
+  const textoPeriodo = () => (estado.mes === "todos" ? estado.anio : `${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`);
+  const mesesDelAnio = (serie) => MESES.map((_, i) => D[serie].mensual[`${estado.anio}-${String(i + 1).padStart(2, "0")}`] ?? null);
+  const mesIndice = () => (estado.mes === "todos" ? undefined : Number(estado.mes) - 1);
+
+  // ---------- OMIE ----------
+  function pintarOmie() {
+    const anios = aniosDe("omie");
+    const omie = anios.map((a) => D.omie.anual[a]);
+    const ssaa = anios.map((a) => D.ssaa.anual[a] ?? null);
+    const total = omie.map((v, i) => v + (ssaa[i] ?? 0));
+    const sel = anios.indexOf(estado.anio);
+    grafico("g-omie-anual", {
+      type: "bar",
+      data: {
+        labels: anios,
+        datasets: [
+          {
+            label: "OMIE", data: omie, stack: "s",
+            backgroundColor: anios.map((_, i) => (i === sel ? ROJO : "rgba(217,68,82,.55)")),
+            borderRadius: { bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, maxBarThickness: 48,
+          },
+          {
+            label: "SSAA", data: ssaa, stack: "s", backgroundColor: "#ffffff",
+            borderColor: anios.map((_, i) => (i === sel ? ROJO : "rgba(217,68,82,.55)")),
+            borderWidth: 1.5, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, maxBarThickness: 48,
+          },
+        ],
+      },
+      options: {
+        layout: { padding: { top: 20 } },
+        scales: { x: ejeX({ stacked: true }), y: ejeY({ stacked: true, beginAtZero: true }) },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh`,
+              footer: (items) => `OMIE + SSAA: ${n1(total[items[0].dataIndex])} €/MWh`,
+            },
+          },
+          datalabels: {
+            display: (c) => c.datasetIndex === 0 || (ssaa[c.dataIndex] ?? 0) >= 8,
+            color: (c) => (c.datasetIndex === 0 ? "#fff" : "#1f2328"),
+            font: (c) => ({ size: 11, weight: c.datasetIndex === 0 ? "600" : "400" }),
+            formatter: (v) => n1(v),
+          },
+        },
+        onClick: (_, els) => els.length && elegirAnio(anios[els[0].index]),
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      },
+      plugins: [{
+        // Total OMIE + SSAA encima de cada barra.
+        id: "totales",
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          const meta = chart.getDatasetMeta(ssaa.some((v) => v != null) ? 1 : 0);
+          ctx.save();
+          ctx.font = `11px ${Chart.defaults.font.family}`;
+          ctx.fillStyle = "#8a919c";
+          ctx.textAlign = "center";
+          chart.getDatasetMeta(0).data.forEach((bar, i) => {
+            const top = ssaa[i] != null ? meta.data[i].y : bar.y;
+            ctx.fillText(n1(total[i]), bar.x, top - 5);
+          });
+          ctx.restore();
+        },
+      }],
+    });
+
+    document.getElementById("t-omie-diario").textContent = textoPeriodo();
+    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)");
+
+    document.getElementById("t-omie-mensual").textContent = estado.anio;
+    barrasColor("g-omie-mensual", MESES, mesesDelAnio("omie"), {
+      titulo: "OMIE", resaltar: mesIndice(),
+      onClick: (i) => elegirMes(String(i + 1).padStart(2, "0")),
+    });
+
+    const perfil = estado.mes === "todos"
+      ? D.omie.horario_anio[estado.anio]
+      : D.omie.horario_mes[`${estado.anio}-${estado.mes}`];
+    document.getElementById("t-omie-horario").textContent = `media por hora · ${textoPeriodo()}`;
+    barrasColor("g-omie-horario", perfil.map((_, h) => String(h)), perfil, { titulo: "OMIE", etiquetaX: "Hora" });
+    graficos["g-omie-horario"].options.plugins.datalabels.formatter = (v) => n0(v);
+    graficos["g-omie-horario"].update();
+
+    const claveMes = `${estado.anio}-${estado.mes}`;
+    const ult = D.ultima_fecha.omie;
+    kpis("kpis-omie", [
+      [`OMIE media ${estado.anio}`, D.omie.anual[estado.anio]],
+      [`SSAA media ${estado.anio}`, D.ssaa.anual[estado.anio] ?? null, D.ssaa.anual[estado.anio] == null ? "Sin datos de SSAA ese año" : null],
+      [`OMIE + SSAA ${estado.anio}`, D.omie.anual[estado.anio] + (D.ssaa.anual[estado.anio] ?? 0)],
+      estado.mes === "todos"
+        ? [`Último día (${fechaLarga(ult)})`, D.omie.diario[ult]]
+        : [`OMIE ${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`, D.omie.mensual[claveMes],
+          D.ssaa.mensual[claveMes] != null ? `+ SSAA ${n1(D.ssaa.mensual[claveMes])} €/MWh` : null],
+    ]);
+  }
+
+  // ---------- TTF ----------
+  function pintarTtf() {
+    const anios = aniosDe("ttf");
+    barrasColor("g-ttf-anual", anios, anios.map((a) => D.ttf.anual[a]), {
+      titulo: "TTF", resaltar: anios.indexOf(estado.anio), onClick: (i) => elegirAnio(anios[i]),
+    });
+    document.getElementById("t-ttf-mensual").textContent = estado.anio;
+    barrasColor("g-ttf-mensual", MESES, mesesDelAnio("ttf"), {
+      titulo: "TTF", resaltar: mesIndice(), onClick: (i) => elegirMes(String(i + 1).padStart(2, "0")),
+    });
+    document.getElementById("t-ttf-diario").textContent = textoPeriodo();
+    areaDiaria("g-ttf-diario", "ttf", AZUL, "rgba(47,128,237,.18)");
+
+    const ult = D.ultima_fecha.ttf;
+    kpis("kpis-ttf", [
+      [`TTF media ${estado.anio}`, D.ttf.anual[estado.anio]],
+      estado.mes === "todos"
+        ? [`TTF último mes con datos`, D.ttf.mensual[`${estado.anio}-${ultimoMes("ttf", estado.anio)}`]]
+        : [`TTF ${MESES_LARGO[Number(estado.mes) - 1]} ${estado.anio}`, D.ttf.mensual[`${estado.anio}-${estado.mes}`]],
+      [`Último día (${fechaLarga(ult)})`, D.ttf.diario[ult]],
+    ]);
+  }
+
+  // ---------- Pestañas ----------
+  function actualizar() {
+    asegurarFiltros();
+    pintarFiltros();
+    for (const p of ["omie", "ttf"]) document.getElementById(`pestana-${p}`).hidden = p !== estado.pestana;
+    document.querySelectorAll(".pestanas button").forEach((b) =>
+      b.setAttribute("aria-selected", String(b.dataset.pestana === estado.pestana)));
+    if (estado.pestana === "omie") pintarOmie(); else pintarTtf();
+  }
+
+  document.querySelectorAll(".pestanas button").forEach((b) =>
+    b.addEventListener("click", () => {
+      estado.pestana = b.dataset.pestana;
+      history.replaceState(null, "", `#${estado.pestana}`);
+      actualizar();
+    }));
+
+  if (location.hash === "#ttf") estado.pestana = "ttf";
+
+  document.getElementById("actualizado").textContent = `Datos hasta el ${fechaLarga(D.actualizado)}`;
+  actualizar();
+})();
