@@ -41,7 +41,7 @@
 
   // ---------- Estado y filtros ----------
   const aniosDe = (serie) => Object.keys(D[serie].anual);
-  const estado = { pestana: "omie", anio: null, mes: null }; // mes: "01".."12" o "todos"
+  const estado = { pestana: "omie", anio: null, mes: null, dia: null }; // dia: "AAAA-MM-DD" para el horario de un día // mes: "01".."12" o "todos"
 
   const ultimoMes = (serie, anio) => {
     const ms = Object.keys(D[serie].mensual).filter((k) => k.startsWith(anio + "-"));
@@ -83,6 +83,7 @@
   function elegirAnio(a) {
     if (a === estado.anio) return;
     estado.anio = a;
+    estado.dia = null;
     if (estado.mes !== "todos" && D[estado.pestana].mensual[`${a}-${estado.mes}`] == null) {
       estado.mes = ultimoMes(estado.pestana, a);
     }
@@ -90,6 +91,7 @@
   }
   function elegirMes(m) {
     estado.mes = estado.mes === m && m !== "todos" ? "todos" : m;
+    estado.dia = null;
     actualizar();
   }
 
@@ -157,7 +159,7 @@
     return idx;
   }
 
-  function areaDiaria(id, serie, color, relleno) {
+  function areaDiaria(id, serie, color, relleno, alPulsarDia) {
     const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
     const dias = Object.keys(D[serie].diario).filter((k) => k.startsWith(prefijo));
     const valores = dias.map((k) => D[serie].diario[k]);
@@ -174,7 +176,10 @@
         labels: etiquetas,
         datasets: [{
           label: "Media diaria", data: valores, borderColor: color, backgroundColor: relleno,
-          fill: "start", borderWidth: 2, tension: 0.15, pointRadius: 0, pointHoverRadius: 5,
+          fill: "start", borderWidth: 2, tension: 0.15, pointHoverRadius: 5,
+          // Marca el día elegido para el gráfico horario.
+          pointRadius: dias.map((d) => (alPulsarDia && d === estado.dia ? 6 : 0)),
+          pointBackgroundColor: "#ffffff", pointBorderWidth: 2,
           pointHitRadius: 12,
         }],
       },
@@ -185,8 +190,13 @@
           x: ejeX({ ticks: { maxTicksLimit: 10, autoSkip: true, maxRotation: 0 } }),
           y: ejeY({ suggestedMin: Math.max(0, min - margen), suggestedMax: max + margen }),
         },
+        onClick: alPulsarDia ? (_, els) => els.length && alPulsarDia(dias[els[0].index]) : undefined,
+        onHover: alPulsarDia ? (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } : undefined,
         plugins: {
-          tooltip: tooltipEuros("Media diaria"),
+          tooltip: {
+            ...tooltipEuros("Media diaria"),
+            footer: () => (alPulsarDia ? "Pulsa para ver sus horas" : ""),
+          },
           datalabels: {
             display: (c) => marcar.has(c.dataIndex),
             align: (c) => {
@@ -294,7 +304,7 @@
     });
 
     document.getElementById("t-omie-diario").textContent = textoPeriodo();
-    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)");
+    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
 
     document.getElementById("t-omie-mensual").textContent = estado.anio;
     barrasColor("g-omie-mensual", MESES, mesesDelAnio("omie"), {
@@ -302,13 +312,7 @@
       onClick: (i) => elegirMes(String(i + 1).padStart(2, "0")),
     });
 
-    const perfil = estado.mes === "todos"
-      ? D.omie.horario_anio[estado.anio]
-      : D.omie.horario_mes[`${estado.anio}-${estado.mes}`];
-    document.getElementById("t-omie-horario").textContent = `media por hora · ${textoPeriodo()}`;
-    barrasColor("g-omie-horario", perfil.map((_, h) => String(h)), perfil, { titulo: "OMIE", etiquetaX: "Hora" });
-    graficos["g-omie-horario"].options.plugins.datalabels.formatter = (v) => n0(v);
-    graficos["g-omie-horario"].update();
+    pintarHorario();
 
     const om = mediaPeriodo("omie"), ss = mediaPeriodo("ssaa");
     const ultOmie = ultimoDiaPeriodo("omie");
@@ -319,6 +323,62 @@
       ultOmie ? [`Último día (${fechaLarga(ultOmie)})`, D.omie.diario[ultOmie]] : ["Último día", null],
     ]);
   }
+
+  // Etiquetas de hora de un día: 24 h normales; 23 h (marzo) sin la 2; 25 h (octubre) con la 2 repetida.
+  const horasDelDia = (n) => (n === 23 ? [0, 1, ...Array.from({ length: 21 }, (_, i) => i + 3)]
+    : n === 25 ? [0, 1, 2, "2b", ...Array.from({ length: 21 }, (_, i) => i + 3)]
+      : Array.from({ length: n }, (_, i) => i)).map(String);
+
+  function pintarHorario() {
+    const entrada = document.getElementById("dia-omie");
+    const dias = Object.keys(window.OMIE_HORAS);
+    entrada.min = dias[0];
+    entrada.max = dias[dias.length - 1];
+    entrada.value = estado.dia || "";
+    document.getElementById("quitar-dia").hidden = !estado.dia;
+    let etiquetas, valores, titulo;
+    if (estado.dia) {
+      valores = window.OMIE_HORAS[estado.dia];
+      etiquetas = horasDelDia(valores.length);
+      const m = valores.reduce((a, b) => a + b, 0) / valores.length;
+      titulo = `${fechaLarga(estado.dia)} · media ${n1(m)} €/MWh`;
+    } else {
+      valores = estado.mes === "todos"
+        ? D.omie.horario_anio[estado.anio]
+        : D.omie.horario_mes[`${estado.anio}-${estado.mes}`];
+      etiquetas = valores.map((_, h) => String(h));
+      titulo = `media por hora · ${textoPeriodo()}`;
+    }
+    document.getElementById("t-omie-horario").textContent = titulo;
+    barrasColor("g-omie-horario", etiquetas, valores, { titulo: "OMIE", etiquetaX: "Hora" });
+    graficos["g-omie-horario"].options.plugins.datalabels.formatter = (v) => n0(v);
+    graficos["g-omie-horario"].update();
+  }
+
+  function elegirDia(dia) {
+    if (!dia || !window.OMIE_HORAS[dia]) return;
+    estado.dia = dia;
+    const [a, m] = dia.split("-");
+    const repintarDiario = () => areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
+    if (a !== estado.anio || (estado.mes !== "todos" && m !== estado.mes)) {
+      // Lleva el resto de la página al mes de ese día.
+      estado.anio = a;
+      estado.mes = m;
+      actualizar();
+    } else {
+      pintarHorario();
+      repintarDiario();
+    }
+  }
+
+  document.getElementById("dia-omie").addEventListener("change", (e) => {
+    if (e.target.value) elegirDia(e.target.value);
+  });
+  document.getElementById("quitar-dia").addEventListener("click", () => {
+    estado.dia = null;
+    pintarHorario();
+    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
+  });
 
   // ---------- TTF ----------
   function pintarTtf() {

@@ -11,6 +11,7 @@ CSV_OMIE = DATA / "omie_horario.csv"  # fecha,hora,precio  (hora 0-23; 23 o 25 f
 CSV_SSAA = DATA / "ssaa_diario.csv"   # fecha,precio
 CSV_TTF = DATA / "ttf_diario.csv"     # fecha,precio
 SALIDA_JS = DATA / "datos.js"
+SALIDA_HORAS = DATA / "omie_horas.js"  # precios hora a hora de cada día (gráfico de día concreto)
 
 
 def leer_csv(ruta):
@@ -71,5 +72,11 @@ def construir_web():
     contenido = json.dumps(datos, ensure_ascii=False, separators=(",", ":"))
     # Se guarda como script (no .json) para que index.html funcione también abierto con doble clic.
     SALIDA_JS.write_text(f"window.DATOS = {contenido};\n", encoding="utf-8")
+    por_dia = defaultdict(list)
+    for f, h, p in omie:
+        por_dia[f.isoformat()].append(round(p, 2))
+    horas = json.dumps(dict(sorted(por_dia.items())), separators=(",", ":"))
+    SALIDA_HORAS.write_text(f"window.OMIE_HORAS = {horas};\n", encoding="utf-8")
+
     print(f"Escrito {SALIDA_JS.name} ({SALIDA_JS.stat().st_size // 1024} KB). OMIE hasta {datos['actualizado']}, "
           f"SSAA hasta {datos['ultima_fecha']['ssaa']}, TTF hasta {datos['ultima_fecha']['ttf']}.")

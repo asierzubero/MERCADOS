@@ -51,7 +51,14 @@
           <div class="lienzo"><canvas id="g-omie-mensual"></canvas></div>
         </article>
         <article class="tarjeta">
-          <h2>OMIE horario €/MWh <small id="t-omie-horario"></small></h2>
+          <div class="titulo-con-control">
+            <h2>OMIE horario €/MWh <small id="t-omie-horario"></small></h2>
+            <div class="control-dia">
+              <label for="dia-omie">Día</label>
+              <input type="date" id="dia-omie">
+              <button type="button" id="quitar-dia" hidden>Ver media del periodo</button>
+            </div>
+          </div>
           <div class="lienzo"><canvas id="g-omie-horario"></canvas></div>
         </article>
       </div>
@@ -78,12 +85,13 @@
 
   <footer class="pie">
     Fuente: Excel «OMIE mercados energeticos.xlsx» (hojas omie, ssaa y ttf). Medias aritméticas de los precios del Excel.
-    Pulsa una barra anual o mensual para filtrar.
+    Pulsa una barra anual o mensual para filtrar, y un día del gráfico diario para ver sus horas.
   </footer>
 
   <script src="vendor/chart.umd.js"></script>
   <script src="vendor/chartjs-plugin-datalabels.min.js"></script>
   <script src="data/datos.js"></script>
+  <script src="data/omie_horas.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
