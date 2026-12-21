@@ -4,20 +4,21 @@ Web estática con los precios de electricidad (OMIE + SSAA) y gas (TTF), generad
 `OMIE mercados energeticos.xlsx`. Replica los informes de Power BI con filtros de año y mes.
 
 - `index.html`, `styles.css`, `app.js`: la web. Se abre con doble clic o se publica en GitHub Pages.
-- `data/datos.js`: datos ya agregados (medias anuales, mensuales, diarias y perfil horario).
-- `scripts/actualizar_datos.py`: lee el Excel (sin modificarlo) y regenera `data/datos.js`.
+- `data/omie_horario.csv`, `data/ssaa_diario.csv`, `data/ttf_diario.csv`: datos base.
+- `data/datos.js`: datos ya agregados que lee la web (se genera, no editar a mano).
+- `scripts/descargar_omie.py`: descarga de omie.es los precios del mercado diario que falten.
+- `scripts/importar_excel.py`: lee el Excel (sin modificarlo) y actualiza los CSV y la web.
+- `.github/workflows/actualizar-omie.yml`: ejecuta la descarga de OMIE cada día en GitHub.
 - `vendor/`: Chart.js y su plugin de etiquetas, incluidos para que funcione sin internet.
 
-## Actualizar los datos
+## Actualización
 
-1. Añade las filas nuevas al Excel como siempre (hojas `omie`, `ssaa`, `ttf`).
-2. Ejecuta `actualizar.bat` (Windows) o:
-
-   ```
-   pip install openpyxl
-   python scripts/actualizar_datos.py "C:\ruta\OMIE mercados energeticos.xlsx"
-   ```
-3. Sube el `data/datos.js` nuevo al repositorio (commit + push).
+- **OMIE horario: automática.** Cada día, hacia las 14:30 (hora de Madrid), GitHub descarga de
+  omie.es el precio del día siguiente (los cuartos de hora se promedian a horas) y lo sube al
+  repositorio. Se puede lanzar a mano en Actions › «Actualizar OMIE diario» › Run workflow.
+- **SSAA y TTF: desde el Excel.** Añade las filas al Excel como siempre, ejecuta `actualizar.bat`
+  (o `python scripts/importar_excel.py "ruta\al\Excel.xlsx"`, requiere `pip install openpyxl`)
+  y sube los cambios de `data/`. En OMIE manda el Excel para los días que contiene.
 
 ## Formato esperado del Excel
 
