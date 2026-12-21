@@ -159,7 +159,7 @@
     return idx;
   }
 
-  function areaDiaria(id, serie, color, relleno, alPulsarDia) {
+  function areaDiaria(id, serie, color, relleno) {
     const prefijo = estado.mes === "todos" ? `${estado.anio}-` : `${estado.anio}-${estado.mes}-`;
     const dias = Object.keys(D[serie].diario).filter((k) => k.startsWith(prefijo));
     const valores = dias.map((k) => D[serie].diario[k]);
@@ -176,10 +176,7 @@
         labels: etiquetas,
         datasets: [{
           label: "Media diaria", data: valores, borderColor: color, backgroundColor: relleno,
-          fill: "start", borderWidth: 2, tension: 0.15, pointHoverRadius: 5,
-          // Marca el día elegido para el gráfico horario.
-          pointRadius: dias.map((d) => (alPulsarDia && d === estado.dia ? 6 : 0)),
-          pointBackgroundColor: "#ffffff", pointBorderWidth: 2,
+          fill: "start", borderWidth: 2, tension: 0.15, pointRadius: 0, pointHoverRadius: 5,
           pointHitRadius: 12,
         }],
       },
@@ -190,13 +187,8 @@
           x: ejeX({ ticks: { maxTicksLimit: 10, autoSkip: true, maxRotation: 0 } }),
           y: ejeY({ suggestedMin: Math.max(0, min - margen), suggestedMax: max + margen }),
         },
-        onClick: alPulsarDia ? (_, els) => els.length && alPulsarDia(dias[els[0].index]) : undefined,
-        onHover: alPulsarDia ? (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } : undefined,
         plugins: {
-          tooltip: {
-            ...tooltipEuros("Media diaria"),
-            footer: () => (alPulsarDia ? "Pulsa para ver sus horas" : ""),
-          },
+          tooltip: tooltipEuros("Media diaria"),
           datalabels: {
             display: (c) => marcar.has(c.dataIndex),
             align: (c) => {
@@ -304,7 +296,7 @@
     });
 
     document.getElementById("t-omie-diario").textContent = textoPeriodo();
-    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
+    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)");
 
     document.getElementById("t-omie-mensual").textContent = estado.anio;
     barrasColor("g-omie-mensual", MESES, mesesDelAnio("omie"), {
@@ -355,20 +347,11 @@
     graficos["g-omie-horario"].update();
   }
 
+  // Solo se pueden elegir días del mes en curso (el último mes con datos); el resto de la página no cambia.
   function elegirDia(dia) {
     if (!dia || !window.OMIE_HORAS[dia]) return;
     estado.dia = dia;
-    const [a, m] = dia.split("-");
-    const repintarDiario = () => areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
-    if (a !== estado.anio || (estado.mes !== "todos" && m !== estado.mes)) {
-      // Lleva el resto de la página al mes de ese día.
-      estado.anio = a;
-      estado.mes = m;
-      actualizar();
-    } else {
-      pintarHorario();
-      repintarDiario();
-    }
+    pintarHorario();
   }
 
   document.getElementById("dia-omie").addEventListener("change", (e) => {
@@ -377,7 +360,6 @@
   document.getElementById("quitar-dia").addEventListener("click", () => {
     estado.dia = null;
     pintarHorario();
-    areaDiaria("g-omie-diario", "omie", AZUL, "rgba(47,128,237,.35)", elegirDia);
   });
 
   // ---------- TTF ----------
