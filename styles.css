@@ -90,3 +90,5 @@ main { padding: 16px 28px 8px; }
   font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--acento); background: var(--acento-suave); color: var(--acento);
 }
+.fila-completa { flex-basis: 100%; }
+.chips.dias button { min-width: 34px; padding: 4px 8px; text-align: center; }

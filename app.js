@@ -321,13 +321,32 @@
     : n === 25 ? [0, 1, 2, "2b", ...Array.from({ length: 21 }, (_, i) => i + 3)]
       : Array.from({ length: n }, (_, i) => i)).map(String);
 
-  function pintarHorario() {
-    const entrada = document.getElementById("dia-omie");
+  // Fila «Día»: días del mes en curso (el último mes con datos). Solo cambia el gráfico horario.
+  function pintarDias() {
+    const fila = document.getElementById("fila-dia");
+    fila.hidden = estado.pestana !== "omie";
     const dias = Object.keys(window.OMIE_HORAS);
-    entrada.min = dias[0];
-    entrada.max = dias[dias.length - 1];
-    entrada.value = estado.dia || "";
-    document.getElementById("quitar-dia").hidden = !estado.dia;
+    if (!dias.length) { fila.hidden = true; return; }
+    const [a, m] = dias[0].split("-");
+    document.getElementById("etiqueta-dia").textContent = `Día (${MESES[Number(m) - 1]} ${a})`;
+    const caja = document.getElementById("filtro-dia");
+    caja.classList.add("dias");
+    const opciones = [null, ...dias];
+    caja.replaceChildren(...opciones.map((d) => {
+      const b = document.createElement("button");
+      b.textContent = d ? String(Number(d.slice(8))) : "Media";
+      b.title = d ? fechaLarga(d) : "Media por hora del periodo filtrado";
+      b.setAttribute("aria-pressed", String(d === estado.dia));
+      b.addEventListener("click", () => {
+        estado.dia = d === estado.dia ? null : d;
+        pintarDias();
+        pintarHorario();
+      });
+      return b;
+    }));
+  }
+
+  function pintarHorario() {
     let etiquetas, valores, titulo;
     if (estado.dia) {
       valores = window.OMIE_HORAS[estado.dia];
@@ -346,23 +365,6 @@
     graficos["g-omie-horario"].options.plugins.datalabels.formatter = (v) => n0(v);
     graficos["g-omie-horario"].update();
   }
-
-  // Solo se pueden elegir días del mes en curso (el último mes con datos); el resto de la página no cambia.
-  function elegirDia(dia) {
-    if (!dia || !window.OMIE_HORAS[dia]) return;
-    estado.dia = dia;
-    pintarHorario();
-  }
-
-  for (const evento of ["change", "input"]) {
-    document.getElementById("dia-omie").addEventListener(evento, (e) => {
-      if (e.target.value && e.target.value !== estado.dia) elegirDia(e.target.value);
-    });
-  }
-  document.getElementById("quitar-dia").addEventListener("click", () => {
-    estado.dia = null;
-    pintarHorario();
-  });
 
   // ---------- TTF ----------
   function pintarTtf() {
@@ -392,6 +394,7 @@
   function actualizar() {
     asegurarFiltros();
     pintarFiltros();
+    pintarDias();
     for (const p of ["omie", "ttf"]) document.getElementById(`pestana-${p}`).hidden = p !== estado.pestana;
     document.querySelectorAll(".pestanas button").forEach((b) =>
       b.setAttribute("aria-selected", String(b.dataset.pestana === estado.pestana)));
