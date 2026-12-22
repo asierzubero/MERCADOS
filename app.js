@@ -536,12 +536,15 @@
       " · mes en curso ", b(etiquetaMes(E.mes_en_curso)),
       " · futuros desde ", b(etiquetaMes(E.meses[iCurso + 1])),
       `, según el informe del ${fechaLarga(E.fecha_informe)}.`);
+    // En gas solo se muestran MIBGAS y TTF (PSV y PEG quitados a petición).
+    const OCULTOS = ["PSV SPOT", "PEG SPOT"];
+    const gas = Object.fromEntries(Object.entries(E.gas).filter(([n]) => !OCULTOS.includes(n.toUpperCase())));
     graficoEuropa("g-eu-elec", E.electricidad, E);
-    graficoEuropa("g-eu-gas", E.gas, E);
+    graficoEuropa("g-eu-gas", gas, E);
     tablaEuropa("t-eu-elec", E.electricidad, E);
-    tablaEuropa("t-eu-gas", E.gas, E);
+    tablaEuropa("t-eu-gas", gas, E);
     anualesEuropa("g-eu-elec-anual", E.electricidad, E);
-    anualesEuropa("g-eu-gas-anual", E.gas, E);
+    anualesEuropa("g-eu-gas-anual", gas, E);
   }
 
   // ---------- Pestañas ----------
