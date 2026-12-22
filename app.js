@@ -542,12 +542,14 @@
           label: `${a} (futuro)`,
           data: nombres.map((n) => bloque[n].anual[j]),
           backgroundColor: tonos[j] + "55", borderColor: tonos[j], borderWidth: 1.5,
-          borderDash: [4, 3], borderRadius: 4, borderSkipped: "start", maxBarThickness: 34,
+          borderDash: [4, 3], borderRadius: 4, borderSkipped: "start",
+          // Barras de cada mercado pegadas entre sí; con pocos mercados el grupo se estrecha.
+          barPercentage: 0.96, categoryPercentage: nombres.length <= 2 ? 0.55 : 0.5,
         })),
       },
       options: {
-        layout: { padding: { top: 28 } },
-        scales: { x: ejeX(), y: ejeY({ beginAtZero: true }) },
+        layout: { padding: nombres.length <= 2 ? { top: 8, left: 70, right: 70 } : { top: 8 } },
+        scales: { x: ejeX(), y: ejeY({ beginAtZero: true, grace: "12%" }) },
         plugins: {
           legend: { display: true, position: "top", align: "start", labels: { boxWidth: 14, padding: 12 } },
           tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh` } },
