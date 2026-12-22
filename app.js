@@ -458,16 +458,25 @@
         datasets: [{
           label: `Media ${E.mes_en_curso.slice(0, 4)} (real, ponderada)`,
           data: valores, backgroundColor: nombres.map(colorDe),
-          borderRadius: 4, borderSkipped: "start", maxBarThickness: 30,
+          borderRadius: 4, borderSkipped: "start", maxBarThickness: 36,
+          categoryPercentage: 0.92, barPercentage: 0.92,
         }],
       },
       options: {
-        layout: { padding: { top: 42 } }, // ≈ alto de la leyenda del gráfico de líneas, para alinear ejes
+        layout: { padding: { top: 0, right: 0 } },
         scales: {
           x: ejeX({ ticks: { maxRotation: 0 } }),
           y: ejeY({ beginAtZero: true, max: yMax }),
         },
         plugins: {
+          title: {
+            display: true, text: `Promedio ${E.mes_en_curso.slice(0, 4)}`, color: "#1f2328",
+            font: { size: 13, weight: "600" }, padding: { top: 0, bottom: 2 },
+          },
+          subtitle: {
+            display: true, color: "#5c6370", font: { size: 11 }, padding: { bottom: 12 },
+            text: `real, ponderado hasta el ${Number(E.fecha_informe.slice(8, 10))} ${MESES[Number(E.mes_en_curso.slice(5)) - 1]}`,
+          },
           tooltip: { callbacks: {
             title: (items) => nombreMercado(nombres[items[0].dataIndex]),
             label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh`,
@@ -482,7 +491,7 @@
     return valores;
   }
 
-  function graficoEuropa(id, bloque, E, yMax) {
+  function graficoEuropa(id, bloque, E, yMax, sinEjeY) {
     const iCurso = E.meses.indexOf(E.mes_en_curso);
     const iFut = iCurso + 1;
     const nombres = Object.keys(bloque);
@@ -506,7 +515,7 @@
       options: {
         layout: { padding: { top: 6, right: 8 } },
         interaction: { mode: "index", intersect: false },
-        scales: { x: ejeX({ ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 24 } }), y: ejeY({ beginAtZero: true, max: yMax }) },
+        scales: { x: ejeX({ ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 24 } }), y: ejeY({ beginAtZero: true, max: yMax, ticks: { display: !sinEjeY, callback: (v) => (Number.isInteger(v) ? n0(v) : n1(v)) } }) },
         plugins: {
           legend: { display: true, position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "line", boxWidth: 24, padding: 14 } },
           tooltip: {
@@ -612,11 +621,8 @@
     // Misma escala en las barras de media y en las líneas para poder compararlas.
     const todos = Object.values(elec).flatMap((x) => x.mensual).filter((v) => v != null);
     const yMax = Math.ceil(Math.max(...todos) * 1.08 / 25) * 25;
-    const diaInf = Number(E.fecha_informe.slice(8, 10));
-    document.getElementById("t-eu-media").textContent =
-      `Media ${E.mes_en_curso.slice(0, 4)} real, ponderada por días (hasta el ${diaInf} de ${MESES_LARGO[Number(E.mes_en_curso.slice(5)) - 1]})`;
     mediasEuropa("g-eu-elec-media", elec, E, yMax);
-    graficoEuropa("g-eu-elec", elec, E, yMax);
+    graficoEuropa("g-eu-elec", elec, E, yMax, true);
     graficoEuropa("g-eu-gas", gas, E);
     tablaEuropa("t-eu-elec", elec, E, true);
     tablaEuropa("t-eu-gas", gas, E);
