@@ -8,6 +8,8 @@ Web estática con los precios de electricidad (OMIE + SSAA) y gas (TTF), generad
 - `data/datos.js`: datos ya agregados que lee la web (se genera, no editar a mano).
 - `scripts/descargar_omie.py`: descarga de omie.es los precios del mercado diario que falten.
 - `scripts/importar_informe.py`: importa SSAA y TTF del informe diario de la carpeta «z mercados».
+- `scripts/actualizar_excel_original.py`: añade al Excel original los días nuevos de OMIE, SSAA y TTF
+  (edita el XML para no romper su modelo de datos; no cambia valores existentes).
 - `scripts/importar_excel.py`: lee el Excel (sin modificarlo) y actualiza los CSV y la web.
 - `.github/workflows/actualizar-omie.yml`: ejecuta la descarga de OMIE cada día en GitHub.
 - `vendor/`: Chart.js y su plugin de etiquetas, incluidos para que funcione sin internet.
