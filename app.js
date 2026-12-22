@@ -420,7 +420,59 @@
     },
   });
 
-  function graficoEuropa(id, bloque, E) {
+  // Media del año en curso con precios reales, ponderada por días: cada mes cerrado pesa sus días
+  // y el mes en curso los días transcurridos hasta la fecha del informe. Sin futuros.
+  function mediaRealPonderada(serie, E) {
+    const anio = E.mes_en_curso.slice(0, 4);
+    const diaInforme = Number(E.fecha_informe.slice(8, 10));
+    let suma = 0, dias = 0;
+    E.meses.forEach((k, i) => {
+      if (!k.startsWith(anio) || k > E.mes_en_curso || serie[i] == null) return;
+      const [a, m] = k.split("-").map(Number);
+      const peso = k === E.mes_en_curso ? diaInforme : new Date(a, m, 0).getDate();
+      suma += serie[i] * peso;
+      dias += peso;
+    });
+    return dias ? suma / dias : null;
+  }
+
+  const CODIGOS = { "España": "ES", "Portugal": "PT", "Francia": "FR", "Alemania": "DE", "Italia": "IT", "Países Bajos": "NL" };
+
+  function mediasEuropa(id, bloque, E, yMax) {
+    const nombres = Object.keys(bloque);
+    const valores = nombres.map((n) => mediaRealPonderada(bloque[n].mensual, E));
+    grafico(id, {
+      type: "bar",
+      data: {
+        labels: nombres.map((n) => CODIGOS[nombreMercado(n)] || nombreMercado(n).slice(0, 3)),
+        datasets: [{
+          label: `Media ${E.mes_en_curso.slice(0, 4)} (real, ponderada)`,
+          data: valores, backgroundColor: nombres.map((_, k) => SERIES[k]),
+          borderRadius: 4, borderSkipped: "start", maxBarThickness: 30,
+        }],
+      },
+      options: {
+        layout: { padding: { top: 42 } }, // ≈ alto de la leyenda del gráfico de líneas, para alinear ejes
+        scales: {
+          x: ejeX({ ticks: { maxRotation: 0 } }),
+          y: ejeY({ beginAtZero: true, max: yMax }),
+        },
+        plugins: {
+          tooltip: { callbacks: {
+            title: (items) => nombreMercado(nombres[items[0].dataIndex]),
+            label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh`,
+          } },
+          datalabels: {
+            display: true, anchor: "end", align: "end", rotation: -90, offset: 2,
+            color: "#1f2328", font: { size: 11, weight: "600" }, formatter: (v) => n1(v),
+          },
+        },
+      },
+    });
+    return valores;
+  }
+
+  function graficoEuropa(id, bloque, E, yMax) {
     const iCurso = E.meses.indexOf(E.mes_en_curso);
     const iFut = iCurso + 1;
     const nombres = Object.keys(bloque);
@@ -444,7 +496,7 @@
       options: {
         layout: { padding: { top: 6, right: 8 } },
         interaction: { mode: "index", intersect: false },
-        scales: { x: ejeX({ ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 24 } }), y: ejeY({ beginAtZero: true }) },
+        scales: { x: ejeX({ ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 24 } }), y: ejeY({ beginAtZero: true, max: yMax }) },
         plugins: {
           legend: { display: true, position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "line", boxWidth: 24, padding: 14 } },
           tooltip: {
@@ -489,7 +541,7 @@
     });
   }
 
-  function tablaEuropa(id, bloque, E) {
+  function tablaEuropa(id, bloque, E, conMedia) {
     const iCurso = E.meses.indexOf(E.mes_en_curso);
     const clase = (i) => (i < iCurso ? "" : i === iCurso ? "curso" : "futuro");
     const tabla = document.getElementById(id);
@@ -502,13 +554,17 @@
     };
     const thead = el("thead");
     const g = el("tr", null, "grupo");
+    const anio = E.mes_en_curso.slice(0, 4);
     g.append(el("th"),
+      ...(conMedia ? [el("th", "Real", "media")] : []),
       el("th", "Precio definitivo", "", { colSpan: iCurso }),
       el("th", "En curso", "curso"),
       el("th", "Futuros mensuales", "futuro", { colSpan: E.meses.length - iCurso - 1 }),
       el("th", "Futuros anuales", "futuro", { colSpan: E.anuales.length }));
     const h = el("tr");
-    h.append(el("th", "€/MWh"), ...E.meses.map((m, i) => el("th", etiquetaMes(m), clase(i))),
+    h.append(el("th", "€/MWh"),
+      ...(conMedia ? [el("th", `Media ${anio}`, "media", { title: "Media real del año en curso ponderada por días (mes en curso hasta la fecha del informe)" })] : []),
+      ...E.meses.map((m, i) => el("th", etiquetaMes(m), clase(i))),
       ...E.anuales.map((a) => el("th", a, "futuro")));
     thead.append(g, h);
     const tbody = el("tbody");
@@ -517,7 +573,9 @@
       const td0 = el("td");
       const sw = el("span", null, "muestra"); sw.style.background = SERIES[k];
       td0.append(sw, nombreMercado(n));
+      const media = conMedia ? mediaRealPonderada(bloque[n].mensual, E) : null;
       tr.append(td0,
+        ...(conMedia ? [el("td", media == null ? "–" : n1(media), "media")] : []),
         ...bloque[n].mensual.map((v, i) => el("td", v == null ? "–" : n1(v), clase(i))),
         ...bloque[n].anual.map((v) => el("td", v == null ? "–" : n1(v), "futuro")));
       tbody.append(tr);
@@ -539,9 +597,16 @@
     // En gas solo se muestran MIBGAS y TTF (PSV y PEG quitados a petición).
     const OCULTOS = ["PSV SPOT", "PEG SPOT"];
     const gas = Object.fromEntries(Object.entries(E.gas).filter(([n]) => !OCULTOS.includes(n.toUpperCase())));
-    graficoEuropa("g-eu-elec", E.electricidad, E);
+    // Misma escala en las barras de media y en las líneas para poder compararlas.
+    const todos = Object.values(E.electricidad).flatMap((x) => x.mensual).filter((v) => v != null);
+    const yMax = Math.ceil(Math.max(...todos) * 1.08 / 25) * 25;
+    const diaInf = Number(E.fecha_informe.slice(8, 10));
+    document.getElementById("t-eu-media").textContent =
+      `Media ${E.mes_en_curso.slice(0, 4)} real, ponderada por días (hasta el ${diaInf} de ${MESES_LARGO[Number(E.mes_en_curso.slice(5)) - 1]})`;
+    mediasEuropa("g-eu-elec-media", E.electricidad, E, yMax);
+    graficoEuropa("g-eu-elec", E.electricidad, E, yMax);
     graficoEuropa("g-eu-gas", gas, E);
-    tablaEuropa("t-eu-elec", E.electricidad, E);
+    tablaEuropa("t-eu-elec", E.electricidad, E, true);
     tablaEuropa("t-eu-gas", gas, E);
     anualesEuropa("g-eu-elec-anual", E.electricidad, E);
     anualesEuropa("g-eu-gas-anual", gas, E);
