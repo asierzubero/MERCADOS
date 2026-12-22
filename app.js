@@ -390,14 +390,170 @@
     ]);
   }
 
+  // ---------- Europa (hoja Resumen del informe) ----------
+  const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+  const SIGLAS = ["MIBGAS", "TTF", "PSV", "PEG", "OMIE"];
+  const nombreMercado = (n) => n.replace(/\s*\(.*\)/, "").split(/\s+/)
+    .map((w) => (SIGLAS.includes(w) ? w : w === "SPOT" ? "spot" : w[0] + w.slice(1).toLowerCase()))
+    .join(" ").replace("Paises", "Países");
+  const etiquetaMes = (k) => `${MESES[Number(k.slice(5)) - 1]} ${k.slice(2, 4)}`;
+
+  // Sombrea la zona de futuros y la rotula.
+  const bandaFuturos = (desde, texto) => ({
+    id: "bandaFuturos",
+    beforeDatasetsDraw(chart) {
+      const { ctx, chartArea: a, scales: { x } } = chart;
+      if (desde == null || desde >= chart.data.labels.length) return;
+      const paso = x.getPixelForValue(1) - x.getPixelForValue(0);
+      const x0 = x.getPixelForValue(desde) - paso / 2;
+      ctx.save();
+      ctx.fillStyle = "rgba(120,130,150,.10)";
+      ctx.fillRect(x0, a.top, a.right - x0, a.bottom - a.top);
+      ctx.strokeStyle = "#b5bcc8";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x0, a.top); ctx.lineTo(x0, a.bottom); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#5c6370";
+      ctx.font = `600 12px ${Chart.defaults.font.family}`;
+      ctx.fillText(texto, x0 + 8, a.top + 14);
+      ctx.restore();
+    },
+  });
+
+  function graficoEuropa(id, bloque, E) {
+    const iCurso = E.meses.indexOf(E.mes_en_curso);
+    const iFut = iCurso + 1;
+    const nombres = Object.keys(bloque);
+    const tipo = (i) => (i < iCurso ? "Definitivo" : i === iCurso ? "Mes en curso (real, parcial)" : "Futuro");
+    grafico(id, {
+      type: "line",
+      data: {
+        labels: E.meses.map(etiquetaMes),
+        datasets: nombres.map((n, k) => ({
+          label: nombreMercado(n),
+          data: bloque[n].mensual,
+          borderColor: SERIES[k], backgroundColor: SERIES[k],
+          borderWidth: 2, tension: 0.2, spanGaps: false,
+          pointRadius: bloque[n].mensual.map((_, i) => (i >= iFut ? 3 : 0)),
+          pointBackgroundColor: "#ffffff", pointBorderWidth: 1.5, pointHoverRadius: 5, pointHitRadius: 10,
+          segment: {
+            borderDash: (c) => (c.p1DataIndex > iCurso ? [6, 4] : c.p1DataIndex === iCurso ? [2, 3] : undefined),
+          },
+        })),
+      },
+      options: {
+        layout: { padding: { top: 6, right: 8 } },
+        interaction: { mode: "index", intersect: false },
+        scales: { x: ejeX({ ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 24 } }), y: ejeY({ beginAtZero: true }) },
+        plugins: {
+          legend: { display: true, position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "line", boxWidth: 24, padding: 14 } },
+          tooltip: {
+            itemSort: (a, b) => b.parsed.y - a.parsed.y,
+            callbacks: {
+              title: (items) => `${items[0].label} · ${tipo(items[0].dataIndex)}`,
+              label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh`,
+            },
+          },
+        },
+      },
+      plugins: [bandaFuturos(iFut, `Futuros · cotización del ${E.fecha_informe.split("-").reverse().join("/")}`)],
+    });
+  }
+
+  function anualesEuropa(id, bloque, E) {
+    const nombres = Object.keys(bloque);
+    const tonos = ["#257de0", "#6a4ce2"];
+    grafico(id, {
+      type: "bar",
+      data: {
+        labels: nombres.map(nombreMercado),
+        datasets: E.anuales.map((a, j) => ({
+          label: `${a} (futuro)`,
+          data: nombres.map((n) => bloque[n].anual[j]),
+          backgroundColor: tonos[j] + "55", borderColor: tonos[j], borderWidth: 1.5,
+          borderDash: [4, 3], borderRadius: 4, borderSkipped: "start", maxBarThickness: 34,
+        })),
+      },
+      options: {
+        layout: { padding: { top: 18 } },
+        scales: { x: ejeX(), y: ejeY({ beginAtZero: true }) },
+        plugins: {
+          legend: { display: true, position: "top", align: "start", labels: { boxWidth: 14, padding: 12 } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${n1(c.parsed.y)} €/MWh` } },
+          datalabels: {
+            display: (c) => c.dataset.data[c.dataIndex] != null,
+            anchor: "end", align: "end", offset: 2, color: "#1f2328", font: { size: 10 }, formatter: (v) => n1(v),
+          },
+        },
+      },
+    });
+  }
+
+  function tablaEuropa(id, bloque, E) {
+    const iCurso = E.meses.indexOf(E.mes_en_curso);
+    const clase = (i) => (i < iCurso ? "" : i === iCurso ? "curso" : "futuro");
+    const tabla = document.getElementById(id);
+    const el = (tag, texto, cls, extra = {}) => {
+      const e = document.createElement(tag);
+      if (texto != null) e.textContent = texto;
+      if (cls) e.className = cls;
+      Object.assign(e, extra);
+      return e;
+    };
+    const thead = el("thead");
+    const g = el("tr", null, "grupo");
+    g.append(el("th"),
+      el("th", "Precio definitivo", "", { colSpan: iCurso }),
+      el("th", "En curso", "curso"),
+      el("th", "Futuros mensuales", "futuro", { colSpan: E.meses.length - iCurso - 1 }),
+      el("th", "Futuros anuales", "futuro", { colSpan: E.anuales.length }));
+    const h = el("tr");
+    h.append(el("th", "€/MWh"), ...E.meses.map((m, i) => el("th", etiquetaMes(m), clase(i))),
+      ...E.anuales.map((a) => el("th", a, "futuro")));
+    thead.append(g, h);
+    const tbody = el("tbody");
+    Object.keys(bloque).forEach((n, k) => {
+      const tr = el("tr");
+      const td0 = el("td");
+      const sw = el("span", null, "muestra"); sw.style.background = SERIES[k];
+      td0.append(sw, nombreMercado(n));
+      tr.append(td0,
+        ...bloque[n].mensual.map((v, i) => el("td", v == null ? "–" : n1(v), clase(i))),
+        ...bloque[n].anual.map((v) => el("td", v == null ? "–" : n1(v), "futuro")));
+      tbody.append(tr);
+    });
+    tabla.replaceChildren(thead, tbody);
+  }
+
+  function pintarEuropa() {
+    const E = window.EUROPA;
+    if (!E) return;
+    const iCurso = E.meses.indexOf(E.mes_en_curso);
+    const caja = document.getElementById("europa-resumen");
+    caja.replaceChildren();
+    const b = (t) => { const s = document.createElement("strong"); s.textContent = t; return s; };
+    caja.append("Definitivo hasta ", b(iCurso > 0 ? etiquetaMes(E.meses[iCurso - 1]) : "–"),
+      " · mes en curso ", b(etiquetaMes(E.mes_en_curso)),
+      " · futuros desde ", b(etiquetaMes(E.meses[iCurso + 1])),
+      `, según el informe del ${fechaLarga(E.fecha_informe)}.`);
+    graficoEuropa("g-eu-elec", E.electricidad, E);
+    graficoEuropa("g-eu-gas", E.gas, E);
+    tablaEuropa("t-eu-elec", E.electricidad, E);
+    tablaEuropa("t-eu-gas", E.gas, E);
+    anualesEuropa("g-eu-elec-anual", E.electricidad, E);
+    anualesEuropa("g-eu-gas-anual", E.gas, E);
+  }
+
   // ---------- Pestañas ----------
   function actualizar() {
+    for (const p of ["omie", "ttf", "europa"]) document.getElementById(`pestana-${p}`).hidden = p !== estado.pestana;
+    document.querySelectorAll(".pestanas button").forEach((b) =>
+      b.setAttribute("aria-selected", String(b.dataset.pestana === estado.pestana)));
+    document.getElementById("filtros").hidden = estado.pestana === "europa";
+    if (estado.pestana === "europa") { pintarEuropa(); return; }
     asegurarFiltros();
     pintarFiltros();
     pintarDias();
-    for (const p of ["omie", "ttf"]) document.getElementById(`pestana-${p}`).hidden = p !== estado.pestana;
-    document.querySelectorAll(".pestanas button").forEach((b) =>
-      b.setAttribute("aria-selected", String(b.dataset.pestana === estado.pestana)));
     if (estado.pestana === "omie") pintarOmie(); else pintarTtf();
   }
 
@@ -408,7 +564,7 @@
       actualizar();
     }));
 
-  if (location.hash === "#ttf") estado.pestana = "ttf";
+  if (["#ttf", "#europa"].includes(location.hash)) estado.pestana = location.hash.slice(1);
 
   document.getElementById("actualizado").textContent = `Datos hasta el ${fechaLarga(D.actualizado)}`;
   actualizar();

@@ -19,7 +19,8 @@ Web estática con los precios de electricidad (OMIE + SSAA) y gas (TTF), generad
   repositorio. Se puede lanzar a mano en Actions › «Actualizar OMIE diario» › Run workflow.
 - **SSAA y TTF day-ahead: desde el informe diario.** `python scripts/importar_informe.py "carpeta z mercados"`
   toma el «Informe Precios Gas y Electricidad DD_MM_AAAA.xlsx» más reciente (hojas SSAA_Diario y
-  TTF_DA_OMIE) y actualiza los CSV y la web. Las revisiones de SSAA del informe sustituyen a las antiguas.
+  TTF_DA_OMIE) y actualiza los CSV y la web. De la hoja Resumen genera `data/europa.js`
+  (pestaña «Europa · futuros»: precios definitivos, mes en curso y futuros por mercado). Las revisiones de SSAA del informe sustituyen a las antiguas.
 - **Excel histórico (opcional).** Añade las filas al Excel como siempre, ejecuta `actualizar.bat`
   (o `python scripts/importar_excel.py "ruta\al\Excel.xlsx"`, requiere `pip install openpyxl`)
   y sube los cambios de `data/`. En OMIE manda el Excel para los días que contiene.

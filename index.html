@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Informe mercados energéticos</title>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="cabecera">
@@ -15,10 +15,11 @@
     <nav class="pestanas" role="tablist">
       <button role="tab" data-pestana="omie" aria-selected="true">Electricidad · OMIE</button>
       <button role="tab" data-pestana="ttf" aria-selected="false">Gas · TTF</button>
+      <button role="tab" data-pestana="europa" aria-selected="false">Europa · futuros</button>
     </nav>
   </header>
 
-  <section class="filtros" aria-label="Filtros">
+  <section class="filtros" id="filtros" aria-label="Filtros">
     <div class="filtro">
       <span class="etiqueta">Año</span>
       <div class="chips" id="filtro-anio"></div>
@@ -78,10 +79,41 @@
         </article>
       </div>
     </section>
+    <section class="panel-grupo" id="pestana-europa" hidden>
+      <div class="aviso-europa">
+        <div id="europa-resumen"></div>
+        <div class="leyenda-europa">
+          <span><i class="linea real"></i>Precio definitivo</span>
+          <span><i class="linea curso"></i>Mes en curso (real, parcial)</span>
+          <span><i class="linea futuro"></i>Futuros</span>
+          <span><i class="banda"></i>Zona de futuros</span>
+        </div>
+      </div>
+      <div class="rejilla">
+        <article class="tarjeta ancha">
+          <h2>Electricidad €/MWh <small>media mensual por mercado</small></h2>
+          <div class="lienzo alto"><canvas id="g-eu-elec"></canvas></div>
+          <div class="tabla-envoltorio"><table class="tabla-eu" id="t-eu-elec"></table></div>
+        </article>
+        <article class="tarjeta ancha">
+          <h2>Gas €/MWh <small>media mensual por hub</small></h2>
+          <div class="lienzo alto"><canvas id="g-eu-gas"></canvas></div>
+          <div class="tabla-envoltorio"><table class="tabla-eu" id="t-eu-gas"></table></div>
+        </article>
+        <article class="tarjeta">
+          <h2>Electricidad · futuros anuales €/MWh</h2>
+          <div class="lienzo"><canvas id="g-eu-elec-anual"></canvas></div>
+        </article>
+        <article class="tarjeta">
+          <h2>Gas · futuros anuales €/MWh</h2>
+          <div class="lienzo"><canvas id="g-eu-gas-anual"></canvas></div>
+        </article>
+      </div>
+    </section>
   </main>
 
   <footer class="pie">
-    Fuente: Excel «OMIE mercados energeticos.xlsx» (hojas omie, ssaa y ttf). Medias aritméticas de los precios del Excel.
+    Fuente: precios OMIE de omie.es; SSAA, TTF y Europa del «Informe Precios Gas y Electricidad» diario (hojas SSAA_Diario, TTF_DA_OMIE y Resumen); histórico del Excel «OMIE mercados energeticos.xlsx». Medias aritméticas de los precios del Excel.
     Pulsa una barra anual o mensual para filtrar. Con un mes elegido, en «Día» puedes ver el precio horario de cada día.
   </footer>
 
@@ -92,7 +124,7 @@
     // navegador mezcla versiones viejas y nuevas, algunos controles dejan de responder.
     (function () {
       var v = Date.now();
-      ["data/datos.js", "data/omie_horas.js", "app.js"].forEach(function (src) {
+      ["data/datos.js", "data/omie_horas.js", "data/europa.js", "app.js"].forEach(function (src) {
         var s = document.createElement("script");
         s.src = src + "?v=" + v;
         s.async = false; // respeta el orden
