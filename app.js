@@ -436,6 +436,16 @@
     return dias ? suma / dias : null;
   }
 
+  // El color sigue al mercado (posición en el informe), aunque se oculten otros.
+  const colorDe = (n) => {
+    const E = window.EUROPA;
+    for (const bloque of [E.electricidad, E.gas]) {
+      const i = Object.keys(bloque).indexOf(n);
+      if (i >= 0) return SERIES[i % SERIES.length];
+    }
+    return "#5c6370";
+  };
+
   const CODIGOS = { "España": "ES", "Portugal": "PT", "Francia": "FR", "Alemania": "DE", "Italia": "IT", "Países Bajos": "NL" };
 
   function mediasEuropa(id, bloque, E, yMax) {
@@ -447,7 +457,7 @@
         labels: nombres.map((n) => CODIGOS[nombreMercado(n)] || nombreMercado(n).slice(0, 3)),
         datasets: [{
           label: `Media ${E.mes_en_curso.slice(0, 4)} (real, ponderada)`,
-          data: valores, backgroundColor: nombres.map((_, k) => SERIES[k]),
+          data: valores, backgroundColor: nombres.map(colorDe),
           borderRadius: 4, borderSkipped: "start", maxBarThickness: 30,
         }],
       },
@@ -484,7 +494,7 @@
         datasets: nombres.map((n, k) => ({
           label: nombreMercado(n),
           data: bloque[n].mensual,
-          borderColor: SERIES[k], backgroundColor: SERIES[k],
+          borderColor: colorDe(n), backgroundColor: colorDe(n),
           borderWidth: 2, tension: 0.2, spanGaps: false,
           pointRadius: bloque[n].mensual.map((_, i) => (i >= iFut ? 3 : 0)),
           pointBackgroundColor: "#ffffff", pointBorderWidth: 1.5, pointHoverRadius: 5, pointHitRadius: 10,
@@ -527,7 +537,7 @@
         })),
       },
       options: {
-        layout: { padding: { top: 18 } },
+        layout: { padding: { top: 28 } },
         scales: { x: ejeX(), y: ejeY({ beginAtZero: true }) },
         plugins: {
           legend: { display: true, position: "top", align: "start", labels: { boxWidth: 14, padding: 12 } },
@@ -571,7 +581,7 @@
     Object.keys(bloque).forEach((n, k) => {
       const tr = el("tr");
       const td0 = el("td");
-      const sw = el("span", null, "muestra"); sw.style.background = SERIES[k];
+      const sw = el("span", null, "muestra"); sw.style.background = colorDe(n);
       td0.append(sw, nombreMercado(n));
       const media = conMedia ? mediaRealPonderada(bloque[n].mensual, E) : null;
       tr.append(td0,
@@ -594,21 +604,23 @@
       " · mes en curso ", b(etiquetaMes(E.mes_en_curso)),
       " · futuros desde ", b(etiquetaMes(E.meses[iCurso + 1])),
       `, según el informe del ${fechaLarga(E.fecha_informe)}.`);
-    // En gas solo se muestran MIBGAS y TTF (PSV y PEG quitados a petición).
-    const OCULTOS = ["PSV SPOT", "PEG SPOT"];
-    const gas = Object.fromEntries(Object.entries(E.gas).filter(([n]) => !OCULTOS.includes(n.toUpperCase())));
+    // Mercados quitados a petición: en gas solo MIBGAS y TTF; en electricidad sin Portugal ni Países Bajos.
+    const OCULTOS = ["PSV SPOT", "PEG SPOT", "PORTUGAL", "PAISES BAJOS", "PAÍSES BAJOS"];
+    const filtrar = (b) => Object.fromEntries(Object.entries(b).filter(([n]) => !OCULTOS.includes(n.trim().toUpperCase())));
+    const gas = filtrar(E.gas);
+    const elec = filtrar(E.electricidad);
     // Misma escala en las barras de media y en las líneas para poder compararlas.
-    const todos = Object.values(E.electricidad).flatMap((x) => x.mensual).filter((v) => v != null);
+    const todos = Object.values(elec).flatMap((x) => x.mensual).filter((v) => v != null);
     const yMax = Math.ceil(Math.max(...todos) * 1.08 / 25) * 25;
     const diaInf = Number(E.fecha_informe.slice(8, 10));
     document.getElementById("t-eu-media").textContent =
       `Media ${E.mes_en_curso.slice(0, 4)} real, ponderada por días (hasta el ${diaInf} de ${MESES_LARGO[Number(E.mes_en_curso.slice(5)) - 1]})`;
-    mediasEuropa("g-eu-elec-media", E.electricidad, E, yMax);
-    graficoEuropa("g-eu-elec", E.electricidad, E, yMax);
+    mediasEuropa("g-eu-elec-media", elec, E, yMax);
+    graficoEuropa("g-eu-elec", elec, E, yMax);
     graficoEuropa("g-eu-gas", gas, E);
-    tablaEuropa("t-eu-elec", E.electricidad, E, true);
+    tablaEuropa("t-eu-elec", elec, E, true);
     tablaEuropa("t-eu-gas", gas, E);
-    anualesEuropa("g-eu-elec-anual", E.electricidad, E);
+    anualesEuropa("g-eu-elec-anual", elec, E);
     anualesEuropa("g-eu-gas-anual", gas, E);
   }
 
